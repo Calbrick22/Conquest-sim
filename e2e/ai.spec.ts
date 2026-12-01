@@ -14,7 +14,7 @@ test('play against the computer: it takes its own decisions and explains them', 
 
   // Our Reinforcements; the computer (P2) does its own.
   await page.getByTestId('reinforce-P1').click();
-  // Every roll waits in the dice box for Roll, the computer's included.
+  // Our own roll waits in the dice box for Roll; the computer's roll by themselves.
   await expect(page.getByTestId('roll-dice')).toBeVisible();
   await rollDice(page);
   await expect(page.getByTestId('log')).toContainText('AI: ', { timeout: 15_000 });

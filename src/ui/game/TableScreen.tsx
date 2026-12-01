@@ -17,7 +17,7 @@ import {
 import { clampFiles, footprint, legalFiles } from '../../engine/formation';
 import { dist, dot, type Vec } from '../../engine/geometry/vec';
 import { applyPath, parseMoveText, pathCost, type MoveSeg } from '../../engine/movement';
-import type { Edge, PlayerId, Pose, RegimentState } from '../../engine/model/types';
+import type { Edge, GameState, PlayerId, Pose, RegimentState } from '../../engine/model/types';
 import { AttackOptions, PractitionerButtons, SpiresBar, type AttackOpts } from './SpiresPanel';
 import { duellist, duelTargets, enemiesInContact, withdrawPose } from '../../engine/actions';
 import { baseName, CHARACTER_ABILITIES_AUTOMATED, DRAW_EVENTS_AUTOMATED } from '../../engine/activation';
@@ -25,7 +25,7 @@ import { isEngaged } from '../../engine/queries';
 import { barrageOf } from '../../engine/rules/special/rules';
 import { DiceTray } from './DiceTray';
 import { DiceBox } from './DiceBox';
-import { rollSteps } from './rolls';
+import { playerRolls, rollSteps, type RollStep } from './rolls';
 import { gameLogMarkdown } from '../../engine/log/markdown';
 import { markerAttackProblems, markerInContact, MARKER_PREFIX } from '../../engine/markers';
 import { saveGame } from '../../storage/db';
@@ -84,6 +84,14 @@ type TargetKind = 'charge' | 'volley' | 'clash' | 'Snapshot' | 'Mighty Swing';
 
 const deg = (d: number) => (d * Math.PI) / 180;
 const fmt = (n: number) => `${(Math.round(n * 100) / 100).toFixed(2)}″`;
+
+/** The player whose Action it was (owner of rolls the log gives no owner, such as Duels). */
+function actorOf(s: GameState, a: Action): PlayerId | null {
+  if ('player' in a && (a.player === 'P1' || a.player === 'P2')) return a.player;
+  const id = 'regimentId' in a ? a.regimentId : 'casterId' in a ? a.casterId : 'characterId' in a ? a.characterId : undefined;
+  if (typeof id === 'string') return (s.regiments[id]?.owner ?? (id.startsWith('P1') ? 'P1' : id.startsWith('P2') ? 'P2' : null)) as PlayerId | null;
+  return s.activation ? (s.regiments[s.activation.regimentId]?.owner ?? null) : null;
+}
 
 export function TableScreen({ game, onQuit, onSettings }: { game: NewGame; onQuit: () => void; onSettings?: () => void }) {
   const { session, dispatch, undo, undoHuman, error, setError } = useGame(game.session);
@@ -156,8 +164,10 @@ export function TableScreen({ game, onQuit, onSettings }: { game: NewGame; onQui
   const [diceDone, setDiceDone] = useState(0);
   const steps = useMemo(() => rollSteps(session.last?.events ?? []), [session.last]);
   const humans: PlayerId[] = aiPlayer ? [aiPlayer === 'P1' ? 'P2' : 'P1'] : ['P1', 'P2'];
-  // Every roll waits in the box until the player presses Roll, the computer's included.
-  const mustRoll = useCallback(() => settings.rollOwnDice, [settings.rollOwnDice]);
+  // The player's own rolls wait in the box until they press Roll; the computer's roll by themselves.
+  const actor = session.last ? actorOf(s, session.last.action) : null;
+  const humanKey = humans.join();
+  const mustRoll = useCallback((st: RollStep) => settings.rollOwnDice && playerRolls(st, humanKey.split(',') as PlayerId[], actor), [settings.rollOwnDice, humanKey, actor]);
   const diceReady = !steps.length || diceDone === session.actions.length || auto.running;
   const [menuOpen, setMenuOpen] = useState(false);
   // The computer waits while the pause menu is open.
@@ -522,10 +532,10 @@ export function TableScreen({ game, onQuit, onSettings }: { game: NewGame; onQui
 
   const beginEnter = (r: RegimentState) => {
     const own = s.scenario.reinforcementZones[r.owner];
-    // Default to the narrowest formation that comes fully on in one March (core p.31).
+    // Default to the Regiment's own width (four files); else the narrowest that comes fully on in one March (core p.31).
     const opts = legalFiles(regimentStandCount(s, r));
     const fits = opts.filter((f) => footprint(formationInput(s, r, { files: f })).halfDepth * 2 <= marchAllowance(s, r) - 0.2);
-    setEntry({ edge: own, along: s.scenario.table.width / 2, files: fits[0] ?? opts[opts.length - 1] ?? r.files });
+    setEntry({ edge: own, along: s.scenario.table.width / 2, files: fits.includes(r.files) ? r.files : (fits[0] ?? opts[opts.length - 1] ?? r.files) });
     setMoves([{ kind: 'forward', d: Math.min(marchValue(s, r), 3) }]);
     setMode('enter');
   };

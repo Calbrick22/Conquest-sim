@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.5.3] - 2026-12-01 (computer rolls by itself, four-file Regiments, routing round terrain)
+
+### Changed
+- **The computer's dice roll by themselves.** The dice box still sets out every roll, but only your own rolls wait for you to press Roll. The setting is "Roll my own dice" again.
+- **Regiments start four files wide**, or with every Stand side by side when they have fewer than four. The computer enters in that formation when it fits in one March.
+
+### Fixed
+- **The computer heads round Impassable terrain** (a Boulder or Structure) instead of marching up to it and stopping: when the straight line to its goal crosses an Impassable piece, it heads for the corner of that piece that gives the shortest way round. Regiments that Fly still go straight over.
+
 ## [2.5.2] - 2026-11-27 (every roll waits for Roll)
 
 ### Changed

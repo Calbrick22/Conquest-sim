@@ -12,7 +12,7 @@ export interface Settings {
   portraitTable: boolean;
   /** Show the odds while choosing a Charge, Volley or Clash target. */
   previews: boolean;
-  /** The dice box waits for the player to press Roll for every roll (the computer's included). */
+  /** The dice box waits for the player to press Roll for each of their own rolls. */
   rollOwnDice: boolean;
   /** Desktop panel widths in CSS pixels (resizable). */
   sideWidth: number;

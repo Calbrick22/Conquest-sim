@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getScenario } from '../scenarios';
-import { apply, createGame, validate } from './game';
+import { apply, createGame, defaultFiles, validate } from './game';
 import type { GameState } from './model/types';
 import { refreshRules } from './rules/special/grants';
 import { entry, list } from './testing/fixtures';
@@ -92,6 +92,25 @@ describe('feedback fixes', () => {
     const arriving = Object.values(r.state.regiments).filter((x) => x.owner === 'P1' && x.location === 'arriving').map((x) => x.name);
     expect(arriving).toEqual(['Third Lights']);
     expect(r.events.some((e) => /Light Reinforcement Rolls 1, 6, 6, needing 4 or less: 1 success\. Arriving by priority: Third Lights/.test(e.text))).toBe(true);
+  });
+  it('the computer heads round Impassable terrain instead of marching up to it (core p.86)', () => {
+    const boulder = makePiece('b', 'boulder', 36, 26);
+    const { s, a, d } = arena([boulder], { stands: 4, stats: { M: 6, V: 1, C: 3, A: 4, W: 4, R: 3, D: 2, E: 0 } }, { stands: 1, stats: { M: 4, V: 1, C: 1, A: 1, W: 1, R: 1, D: 1, E: 0 } });
+    a.files = 4;
+    a.pose = { x: 36, y: 18, angle: Math.PI / 2 };
+    d.pose = { x: 36, y: 40, angle: -Math.PI / 2 };
+    s.scenario.zones = [];
+    refreshRules(s);
+    s.activation = { regimentId: a.id, actions: [], entering: false, startPose: a.pose, drawEventDone: true, aimed: false, inspired: false, ended: false };
+    const act = aiDecide(s, 'P1', 'beginner').action;
+    expect(act.type).toBe('march');
+    const moves = act.type === 'march' ? act.moves : [];
+    // The first move turns away from the Boulder rather than straight ahead into it.
+    expect(moves[0]?.kind).toBe('wheel');
+  });
+
+  it('Regiments start four files wide, or every Stand side by side with fewer than four', () => {
+    expect([1, 2, 3, 4, 6, 9].map(defaultFiles)).toEqual([1, 2, 3, 4, 4, 4]);
   });
 });
 

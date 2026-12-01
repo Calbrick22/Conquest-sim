@@ -213,8 +213,9 @@ export function riderMount(c: CharacterState): string | undefined {
 }
 
 /** Default formation width when a Regiment first takes the field. */
+/** Regiments start four files wide, or all their Stands side by side with fewer than four. */
 export function defaultFiles(n: number): number {
-  return clampFiles(n, n <= 4 ? n : Math.ceil(n / 2));
+  return clampFiles(n, Math.min(4, n));
 }
 
 /**

@@ -123,3 +123,13 @@ export function attackSummaries(events: GameEvent[]): AttackSummary[] {
   }
   return out.filter((a) => a.hitDice > 0 || a.target);
 }
+
+/**
+ * Does the player press Roll for these dice? Every roll that belongs to a human player (attacks,
+ * Charges, Spells, Reinforcements, saves, Morale); the computer's rolls play by themselves. Rolls
+ * with no owner in the log (Duels) belong to whoever took the Action.
+ */
+export function playerRolls(step: RollStep, human: PlayerId[], actor: PlayerId | null): boolean {
+  const owner = step.owner ?? actor;
+  return !!owner && human.includes(owner);
+}

@@ -4,8 +4,8 @@ import type { RollStep } from './rolls';
 
 /**
  * The dice box: plays the rolls of the last Action one by one. The right number of dice wait in
- * the tray and nothing happens until the player presses Roll (for every roll, the computer's too,
- * unless the setting is off). Then the dice are thrown: each tumbles, bounces, slows and settles on its own, and once all have landed the
+ * the tray; a roll that is the player's waits until they press Roll, and the computer's are thrown
+ * by themselves. Then the dice are thrown: each tumbles, bounces, slows and settles on its own, and once all have landed the
  * passing dice are highlighted with the outcome underneath. The results come from the engine's seeded dice, so a saved game replays exactly.
  */
 

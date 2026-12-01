@@ -34,10 +34,12 @@ import {
   regimentDistance,
 } from '../engine/queries';
 import { buildCards, cardTargets, flankChoices, reinforcementChoices, reinforcementClass, reinforcementNeed, reserveRegiments, tidalChoices } from '../engine/round';
-import { legalFiles } from '../engine/formation';
+import { clampFiles, legalFiles } from '../engine/formation';
 import { barrageOf, hasRule, manualRules, ruleX } from '../engine/rules/special/rules';
 import { zoneResults } from '../engine/scoring/victory';
 import { standOverlapsZone } from '../engine/geometry/zones';
+import { piecePoly, terrainOf } from '../engine/terrain';
+import { segmentPolyDistance } from '../engine/geometry/polygon';
 import { forwardOf, gamePlan, laneArrived, type Lane } from './plan';
 import { aiContactVolley, aiRitual, aiSkActivation, placeRituals, skSpellValue } from './sorcererKingsAi';
 import { aiBoost, aiDwActivation } from './dweghomAi';
@@ -302,10 +304,43 @@ function zoneWorth(s: GameState, p: PlayerId, zoneId: string, zr: ReturnType<typ
 // ---------------------------------------------------------------- movement planning
 
 /** A March toward a point: wheel to face it (within budget), then forward as far as legal. */
-function marchToward(s: GameState, r: RegimentState, target: Vec, stopShort: number, kind: 'march' | 'enter', entry?: { edge: 'bottom' | 'top' | 'left' | 'right'; along: number }, filesIn?: number, partialOk = false): Action | null {
+/**
+ * A way round Impassable terrain (core p.86): when the straight line to the target crosses an
+ * Impassable piece (widened by half the Regiment's width), head for the corner of that piece that
+ * gives the shortest way round instead. Regiments that Fly go straight over.
+ */
+function routeAround(s: GameState, r: RegimentState, from: Vec, target: Vec, width: number): { at: Vec; detour: boolean } {
+  if (hasRule(r.rules, 'Fly')) return { at: target, detour: false };
+  const margin = width / 2 + 1;
+  let best: { at: Vec; cost: number } | null = null;
+  for (const piece of terrainOf(s).filter((p) => p.keywords.includes('Impassable'))) {
+    const poly = piecePoly(piece);
+    if (segmentPolyDistance(from, target, poly) > margin) continue;
+    const c = poly.reduce((a, v) => ({ x: a.x + v.x / poly.length, y: a.y + v.y / poly.length }), { x: 0, y: 0 });
+    const corners = poly.map((v) => {
+      const d = Math.hypot(v.x - c.x, v.y - c.y) || 1;
+      return { x: v.x + ((v.x - c.x) / d) * margin * 1.42, y: v.y + ((v.y - c.y) / d) * margin * 1.42 };
+    });
+    for (const k of corners) {
+      if (k.x < 0 || k.y < 0 || k.x > s.scenario.table.width || k.y > s.scenario.table.height) continue;
+      // A corner the Regiment can head straight for without crossing the piece.
+      if (segmentPolyDistance(from, k, poly) < margin * 0.6) continue;
+      const cost = dist(from, k) + dist(k, target);
+      if (!best || cost < best.cost) best = { at: k, cost };
+    }
+  }
+  return best ? { at: best.at, detour: true } : { at: target, detour: false };
+}
+
+function marchToward(s: GameState, r: RegimentState, targetIn: Vec, stopShortIn: number, kind: 'march' | 'enter', entry?: { edge: 'bottom' | 'top' | 'left' | 'right'; along: number }, filesIn?: number, partialOk = false): Action | null {
   const files = filesIn ?? r.files;
   const start = kind === 'enter' ? entryPose(s, entry!.edge, entry!.along) : r.pose;
   const width = footprintOf(s, r, kind === 'enter' ? { pose: start, files } : {}).halfWidth * 2;
+  // Head for a corner of any Impassable terrain in the way rather than walking into it.
+  const centre = footprintOf(s, r, kind === 'enter' ? { pose: start, files } : {}).c;
+  const route = routeAround(s, r, centre, targetIn, width);
+  const target = route.at;
+  const stopShort = route.detour ? 0 : stopShortIn;
   const budget = marchAllowance(s, r);
   const want = Math.atan2(target.y - start.y, target.x - start.x);
   const delta = normalizeAngle(want - start.angle);
@@ -495,7 +530,9 @@ function regimentCandidates(s: GameState, r: RegimentState): Scored[] {
     const budget = marchAllowance(s, r);
     const options = legalFiles(n);
     const fits = options.filter((f) => footprintOf(s, r, { files: f }).halfDepth * 2 <= budget - 0.2);
-    const files = fits.length ? fits[0]! : options[options.length - 1]!;
+    // The usual four files (or fewer Stands side by side) when that fits; otherwise the narrowest that does.
+    const usual = clampFiles(n, Math.min(4, n));
+    const files = fits.includes(usual) ? usual : fits.length ? fits[0]! : options[options.length - 1]!;
     const partial = !fits.length && act.actions.length === 0;
     // Game plan (informed levels): enter in the Regiment's own lane, toward that lane's objectives.
     const plan = gamePlan(s, r.owner);
